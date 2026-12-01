@@ -1,0 +1,11 @@
+{
+  "name": "ai-space-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Desktop app for AI Space (macOS for now).",
+  "scripts": {
+    "build": "bash macos/build.sh",
+    "install-app": "bash macos/build.sh --install",
+    "test": "node test/desktop.test.mjs"
+  }
+}
