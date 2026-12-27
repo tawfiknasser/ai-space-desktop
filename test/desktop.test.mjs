@@ -3,7 +3,9 @@
 //   1. Server down  -> the app starts it and shows the UI (dialogs + external links checked).
 //   2. Server up    -> the app just connects.
 //   3. Start fails  -> the app shows an error page.
-// Needs an AI Space (cli-manager) checkout with a built client: AI_SPACE_REPO or ~/cli-manager.
+//   4. The `aispace` command -> the app starts it and shows the UI.
+// Needs a built AI Space checkout (https://github.com/tawfiknasser/AISpace, "npm run build"):
+// AI_SPACE_REPO or ~/AISpace.
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -12,9 +14,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const repo = path.resolve(process.env.AI_SPACE_REPO ?? path.join(os.homedir(), 'cli-manager'));
-if (!fs.existsSync(path.join(repo, 'client', 'dist', 'index.html'))) {
-  console.error(`No built AI Space client in ${repo}/client/dist. Run "npm run build" there or set AI_SPACE_REPO.`);
+const repo = path.resolve(process.env.AI_SPACE_REPO ?? path.join(os.homedir(), 'AISpace'));
+if (!['client/dist/index.html', 'server/dist/index.js'].every((file) => fs.existsSync(path.join(repo, file)))) {
+  console.error(`AI Space is not built in ${repo}. Run "npm run build" there or set AI_SPACE_REPO.`);
   process.exit(1);
 }
 
@@ -41,6 +43,12 @@ const binary = path.join(root, 'AI Space.app', 'Contents', 'MacOS', 'AISpace');
 const bundled = JSON.parse(fs.readFileSync(path.join(root, 'AI Space.app', 'Contents', 'Resources', 'config.json'), 'utf8'));
 check(bundled.repo === repo, 'bundled config points at the AI Space checkout', bundled.repo);
 
+const commandRoot = path.join(root, 'command');
+execFileSync('bash', [path.join(here, '..', 'macos', 'build.sh'), '--out', commandRoot, '--command', path.join(repo, 'bin', 'aispace.mjs')], { stdio: 'inherit' });
+const commandConfig = JSON.parse(fs.readFileSync(path.join(commandRoot, 'AI Space.app', 'Contents', 'Resources', 'config.json'), 'utf8'));
+check(commandConfig.repo === undefined && /aispace\.mjs' --no-open$/.test(commandConfig.startCommand),
+  'bundled config can start the aispace command', JSON.stringify(commandConfig));
+
 // Stubs keep the test server away from Terminal and Copilot.
 const bin = path.join(root, 'bin');
 fs.mkdirSync(bin);
@@ -55,6 +63,9 @@ const home = path.join(root, 'home');
 const env = {
   HOME: home, PORT: String(port), PATH: `${bin}:${process.env.PATH}`,
   CLI_MANAGER_HOST: '127.0.0.1', CLI_MANAGER_ALLOWED_ORIGINS: '',
+  // The server installs a LaunchAgent in the real account (not $HOME) unless told not to.
+  CLI_MANAGER_GUI_HELPER: '0', CLI_MANAGER_GUI_HELPER_DIR: path.join(root, 'gui-helper'),
+  CLI_MANAGER_DATA_DIR: path.join(home, '.cli-manager'),
   CLI_MANAGER_DB_PATH: path.join(root, 'app.db'),
   CLI_MANAGER_FLOW_DIR: path.join(root, 'flows'),
   CLI_MANAGER_WORKSPACES_DIR: path.join(root, 'workspaces'),
@@ -111,6 +122,11 @@ try {
   await new Promise((resolve) => setTimeout(resolve, 1500));
   const failing = await launch(config({ startCommand: 'echo boom; exit 3', startTimeoutSeconds: 3 }), 'failing', 30_000);
   check(failing?.startedServer === true && /did not start/.test(failing?.error ?? ''), 'failed start shows an error', JSON.stringify(failing));
+
+  const viaCommand = await launch(config({
+    repo: undefined, startCommand: `exec ${JSON.stringify(path.join(repo, 'bin', 'aispace.mjs'))} --no-open --port ${port}`,
+  }), 'command');
+  check(viaCommand?.startedServer === true && viaCommand?.toolbar === true, 'app starts the aispace command', JSON.stringify(viaCommand));
 } finally {
   for (const pid of listeners(port)) process.kill(Number(pid), 'SIGKILL');
   if (failures === 0 && !process.env.KEEP) fs.rmSync(root, { recursive: true, force: true });

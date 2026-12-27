@@ -3,6 +3,14 @@
   "version": "1.0.0",
   "private": true,
   "description": "Desktop app for AI Space (macOS for now).",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tawfiknasser/ai-space-desktop.git"
+  },
+  "os": [
+    "darwin"
+  ],
   "scripts": {
     "build": "bash macos/build.sh",
     "install-app": "bash macos/build.sh --install",
