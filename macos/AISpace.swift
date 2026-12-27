@@ -8,15 +8,15 @@ import WebKit
 // MARK: - Config
 
 struct DesktopConfig: Decodable {
-  /// AI Space checkout that holds the server.
-  var repo: String
+  /// AI Space source checkout the start command runs in. Not set when the app starts an installed `aispace`.
+  var repo: String?
   /// Folder with the `node` that can load the server's native modules.
   var nodeBin: String?
   /// Answers when the server is up.
   var serverUrl: String
   /// Where the UI is served, best first (vite dev server, then the server itself).
   var uiUrls: [String]
-  /// Shell command, run in `repo`, that starts the server.
+  /// Shell command that starts the server, run in `repo` (or the home folder).
   var startCommand: String
   var logFile: String
   /// Extra environment for the server (tests use it to isolate data).
@@ -99,7 +99,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
   func buildWindow() {
     let configuration = WKWebViewConfiguration()
-    configuration.applicationNameForUserAgent = "AISpaceDesktop/1.0"
+    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+    configuration.applicationNameForUserAgent = "AISpaceDesktop/\(version)"
     configuration.preferences.setValue(true, forKey: "developerExtrasEnabled")
     webView = WKWebView(frame: .zero, configuration: configuration)
     webView.navigationDelegate = self
@@ -269,7 +270,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
       at: URL(fileURLWithPath: log).deletingLastPathComponent(), withIntermediateDirectories: true)
     var script = ""
     if let nodeBin = config.nodeBin, !nodeBin.isEmpty { script += "export PATH=\(shellQuote(nodeBin)):\"$PATH\"; " }
-    script += "cd \(shellQuote(expandHome(config.repo))) || exit 1; "
+    script += "cd \(shellQuote(expandHome(config.repo ?? "~"))) || exit 1; "
     script += "echo \"[$(date)] AI Space app started the server: \"\(shellQuote(config.startCommand)) >> \(shellQuote(log)); "
     // Detached and disowned: quitting the app leaves the server and its sessions running.
     script += "nohup /bin/zsh -c \(shellQuote(config.startCommand)) >> \(shellQuote(log)) 2>&1 < /dev/null &!"
